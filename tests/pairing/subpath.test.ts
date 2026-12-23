@@ -52,7 +52,8 @@ describe('./pairing 子路徑', () => {
     const pairing = await import('@cinderous/client/pairing');
     expect(typeof pairing.createPairingOffer).toBe('function');
     expect(typeof pairing.VaultMembership).toBe('function');
-    expect(pairing.PAIRING_KIND).toBe(21003);
+    expect(pairing.PAIRING_KIND).toBe(21006);
+    expect(pairing.LEGACY_PAIRING_KIND).toBe(21003);
     expect(pairing.VAULT_ROSTER_KIND).toBe(4361);
   }, 30_000); // 第一次載入打包後的 dist，整套平行跑、機器忙時超過預設 5 秒
 });

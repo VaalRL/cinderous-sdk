@@ -13,7 +13,7 @@
  *   `StandbySuggestions`／`planStandbyAdoption` 列出**建議新增**的備援（只新增、公開的 `wss://`、測得通，使用者確認才採用）；
  *   配對的歡迎訊息帶邀請方的備援（`PairingResult.standby`）。
  */
-export { acceptPairingUri, createPairingOffer, DEFAULT_PAIRING_CONFIRM_MS, DEFAULT_PAIRING_HANDSHAKE_MS, DEFAULT_PAIRING_RESEND_MS, PAIRING_CLOCK_SKEW_MS, PAIRING_KIND, PairingSession, } from './session.js';
+export { acceptPairingUri, createPairingOffer, DEFAULT_PAIRING_CONFIRM_MS, DEFAULT_PAIRING_HANDSHAKE_MS, DEFAULT_PAIRING_RESEND_MS, LEGACY_PAIRING_KIND, PAIRING_CLOCK_SKEW_MS, PAIRING_KIND, PairingSession, } from './session.js';
 export { compactRelayUrl, DEFAULT_PAIRING_TTL_MS, encodePairingUri, MAX_PAIRING_URI_BYTES, PAIRING_MAX_RELAYS, PAIRING_QR_TARGET, PAIRING_SECRET_BYTES, PAIRING_URI_PREFIX, PAIRING_VERSION, parsePairingUri, qrVersionFor, } from './uri.js';
 export { isPairingError, PairingError } from './errors.js';
 export { claimDevice, compareSdkVersions, CURRENT_DEVICE_CAPABILITIES, defaultDeviceId, LEGACY_MAX_RELAY_FILE_BYTES, normalizeSparsePatterns, parseCapabilities, parseRosterData, ROSTER_CAPS_MAX_JSON, ROSTER_LABEL_MAX, ROSTER_MAX_DEVICES, ROSTER_MAX_EPOCH, ROSTER_MAX_KEYS, ROSTER_MAX_REVOKED, ROSTER_SPARSE_MAX_PATTERN_LENGTH, ROSTER_SPARSE_MAX_PATTERNS, ROSTER_VERSION, sanitizeLabel, SDK_VERSION, VAULT_KEY_BYTES, VaultMembership, verifyDeviceClaim, } from './roster.js';

@@ -3,8 +3,20 @@ import type { RelayTransport } from '../relay-pool.js';
 import { PairingError } from './errors.js';
 import { VaultMembership } from './roster.js';
 import { type PairingInvite, type PairingRole } from './uri.js';
-/** 配對訊息的 ephemeral kind（外層與內層相同；接在 21000 信令、21002 通話之後） */
-export declare const PAIRING_KIND = 21003;
+/**
+ * 配對訊息的 ephemeral kind（外層與內層相同）。
+ *
+ * 原本是 21003，但 Cinderous App 的桌面配對克隆（Cinderous ADR-0072）早就用 21003 做另一套協定（房間金鑰、AEAD），
+ * 所以改用 21006（SDK ADR 0147；21005 已保留給協同邀請）。
+ */
+export declare const PAIRING_KIND = 21006;
+/**
+ * 舊的配對 kind（v0.92.0 以前）。過渡期（SDK ADR 0147）：兩種都聽；確認對方會新 kind 之前，每則訊息兩種各送一份，
+ * 舊版只看得到 21003 那一份。之後的版本會先停送、再停聽。
+ *
+ * @deprecated 只為了和舊版相容；新程式不要用。
+ */
+export declare const LEGACY_PAIRING_KIND = 21003;
 /** 使用者比對 SAS、按確認的時限（預設 3 分鐘） */
 export declare const DEFAULT_PAIRING_CONFIRM_MS: number;
 /** 掃描方等顯示方回應的時限（預設 60 秒） */

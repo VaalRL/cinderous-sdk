@@ -4,6 +4,12 @@ Releases are git tags; install one with `npm install github:VaalRL/cinderous-sdk
 
 每個版本是一個 git tag，安裝方式是 `npm install github:VaalRL/cinderous-sdk#vX.Y.Z`。每一版列出那一版的改動（取自 commit 紀錄）；每項改動的理由寫在它引用的 ADR 裡（[docs/adr/](docs/adr/README.md)）。
 
+## v0.93.0 — 2026-12-23
+
+- fix(protocol): 拒收分類與 Cinderous App 統一（ADR 0147）——**行為改變**：`pow` 改成 `retryable: false`（同一則事件原樣再送一定被拒，`tryOtherRelays` 仍是 true）；`rate-limited` 改成 `tryOtherRelays: false`（限速是對寄件人的，不把量平移到別座；`durability.standby` 照舊）
+- fix(pairing): QR 配對改用 kind 21006（`PAIRING_KIND`；21003 與 Cinderous 桌面配對克隆撞號），舊值保留為 `LEGACY_PAIRING_KIND`（deprecated）。過渡期兩種都聽，確認對方會新 kind 之前每則兩種各送一份，新舊版互相能配對；外層與內層 kind 必須一致（ADR 0147）
+- docs(adr): 0144 agent 通訊層研究、0145 Cinderous ABeacomm 提案、0146 長時間在背景跑的元件改用 Rust
+
 ## v0.92.0 — 2026-11-24
 
 - docs: README 只留各入口的摘要表（英文 822→392 行），各版功能細節與升級須知搬到 `docs/guides/features.md`／`features.zh-TW.md`（說明網站側欄「各版功能說明」）；安裝指令改釘 `#v0.92.0`，新增測試讓 README 的安裝 tag 必須等於 package.json 版號

@@ -40,6 +40,22 @@ describe('classifyRelayMessage：前綴＋詞元＋說明', () => {
     expect(classifyRelayMessage('auth-failed: relay-tag: relay tag 未指向本站').kind).toBe('restricted');
   });
 
+  it('🔴 拒收分類的兩個軸（SDK ADR 0147，與 Cinderous outbox 統一）', () => {
+    // pow：同一則事件的 id 不會變，原樣再送一定還是被拒；別座可能不要求工作量
+    expect(classifyRelayMessage('pow: difficulty: 需要難度 8')).toMatchObject({ retryable: false, tryOtherRelays: true });
+    // rate-limited：限速是對寄件人的，退避後同一座再送；不把量平移到別座（Cinderous ADR-0378）
+    expect(classifyRelayMessage('rate-limited: events: 發送過於頻繁')).toMatchObject({ retryable: true, tryOtherRelays: false });
+    expect(classifyRelayClose(1008, 'rate-limited')).toMatchObject({ retryable: true, tryOtherRelays: false });
+    // 政策拒收：這一座不會收，別座可能會
+    expect(classifyRelayMessage('blocked: not-allowed: 非本企業成員')).toMatchObject({ retryable: false, tryOtherRelays: true });
+    expect(classifyRelayMessage('mute: no one was listening')).toMatchObject({ retryable: false, tryOtherRelays: true });
+    expect(classifyRelayMessage('blocked: too-large: 事件過大')).toMatchObject({ retryable: false, tryOtherRelays: true });
+    // 中繼滿了：兩軸都是
+    expect(classifyRelayMessage('blocked: ceiling: 已滿')).toMatchObject({ retryable: true, tryOtherRelays: true });
+    // 借用：收下了但不耐久，要耐久就另找一座
+    expect(classifyRelayMessage('warning: borrowed: 7200: 只保存 2 小時')).toMatchObject({ kind: 'borrowed', retryable: false, tryOtherRelays: true });
+  });
+
   it('第三方中繼只有 NIP-01 前綴：退到前綴那一層', () => {
     expect(classifyRelayMessage('blocked: you are banned')).toMatchObject({ prefix: 'blocked', token: undefined, kind: 'policy' });
     expect(classifyRelayMessage('rate-limited: slow down')).toMatchObject({ kind: 'rate-limited', token: undefined });

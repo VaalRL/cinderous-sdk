@@ -84,12 +84,15 @@ const TRAITS = {
     'auth-required': { retryable: true, tryOtherRelays: false },
     restricted: { retryable: false, tryOtherRelays: true },
     policy: { retryable: false, tryOtherRelays: true },
-    pow: { retryable: true, tryOtherRelays: true },
+    // 同一則事件的 id 不會變，原樣再送一定還是被拒（要重新算工作量就是另一則事件）；別座可能不要求工作量（SDK ADR 0147）
+    pow: { retryable: false, tryOtherRelays: true },
     'too-large': { retryable: false, tryOtherRelays: true },
     quota: { retryable: true, tryOtherRelays: true },
     ceiling: { retryable: true, tryOtherRelays: true },
     stale: { retryable: false, tryOtherRelays: false },
-    'rate-limited': { retryable: true, tryOtherRelays: true },
+    // 限速是對寄件人的：退避後同一座再送；不因為限速把量平移到別座，只會連別座一起撞上限（SDK ADR 0147；Cinderous ADR-0378）。
+    // 耐久度要求的備援（`durability.standby`）照舊：那是應用設定的份數，不是「因為限速而換座」
+    'rate-limited': { retryable: true, tryOtherRelays: false },
     invalid: { retryable: false, tryOtherRelays: false },
     error: { retryable: true, tryOtherRelays: true },
     unavailable: { retryable: true, tryOtherRelays: true },

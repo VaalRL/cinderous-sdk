@@ -8,6 +8,7 @@ import {
   acceptPairingUri,
   createPairingOffer,
   encodePairingUri,
+  LEGACY_PAIRING_KIND,
   PAIRING_KIND,
   parsePairingUri,
   type PairingSession,
@@ -114,8 +115,8 @@ describe('正常配對', () => {
     const { relay, clock, member, joiner, membership } = setup();
     const dropped = new Set<string>();
     relay.intercept = (event) => {
-      if (event.kind !== PAIRING_KIND) return [event];
-      const t = typeOf(event, member) ?? typeOf(event, joiner) ?? '?';
+      if (event.kind !== PAIRING_KIND && event.kind !== LEGACY_PAIRING_KIND) return [event];
+      const t = `${event.kind}:${typeOf(event, member) ?? typeOf(event, joiner) ?? '?'}`;
       if (dropped.has(t)) return [event];
       dropped.add(t);
       return [];
@@ -130,7 +131,8 @@ describe('正常配對', () => {
     const [a, b] = await Promise.all([offer.result, scan.result]);
     expect(a.acknowledged).toBe(true);
     expect(b.membership.isMember(joiner.pubkey)).toBe(true);
-    expect([...dropped].sort()).toEqual(['accept', 'confirm', 'done', 'hello', 'ok', 'welcome']);
+    // 新 kind 的每一種訊息都至少丟過一次（舊 kind 只在確認對方是新版之前才送）
+    expect([...dropped].filter((t) => t.startsWith(`${PAIRING_KIND}:`)).map((t) => t.split(':')[1]).sort()).toEqual(['accept', 'confirm', 'done', 'hello', 'ok', 'welcome']);
   });
 });
 
@@ -380,5 +382,48 @@ describe('拒絕、撤銷、衝突', () => {
     const a = await offer.result;
     expect(a.acknowledged).toBe(false);
     expect(membership.isMember(joiner.pubkey)).toBe(true);
+  });
+});
+
+describe('配對 kind 換號的過渡期（SDK ADR 0147）', () => {
+  it('新 kind 是 21006；舊 kind 21003 保留成常數', () => {
+    expect(PAIRING_KIND).toBe(21006);
+    expect(LEGACY_PAIRING_KIND).toBe(21003);
+  });
+
+  it('兩邊都是新版：一開始新舊 kind 各送一份；確認對方是新版之後只送新 kind', async () => {
+    const { relay, clock, member, joiner, membership } = setup();
+    const offer = createPairingOffer({ role: 'invite', signer: member, pool: relay.pool('M'), membership, relays: RELAYS, clock });
+    const scan = acceptPairingUri(offer.uri!, { signer: joiner, pool: relay.pool('J'), clock });
+    await settle();
+    scan.confirm();
+    offer.confirm();
+    await settle();
+    await Promise.all([offer.result, scan.result]);
+    const kinds = (from: string) => relay.log.filter((l) => l.from === from).map((l) => `${l.event.kind}:${typeOf(l.event, from === 'M' ? joiner : member)}`);
+    // 掃描方的第一則 hello 兩種 kind 都送（不知道顯示方是不是舊版）
+    expect(kinds('J').slice(0, 2).sort()).toEqual([`${LEGACY_PAIRING_KIND}:hello`, `${PAIRING_KIND}:hello`]);
+    // 顯示方收到新 kind 的 hello，知道對方是新版：從頭到尾只送新 kind
+    expect(kinds('M').every((k) => k.startsWith(`${PAIRING_KIND}:`))).toBe(true);
+    // 掃描方收到新 kind 的 accept 之後，也只送新 kind
+    const afterAccept = kinds('J').slice(2);
+    expect(afterAccept.length).toBeGreaterThan(0);
+    expect(afterAccept.every((k) => k.startsWith(`${PAIRING_KIND}:`))).toBe(true);
+  });
+
+  it('對方是只會 21003 的舊版顯示方：靠舊 kind 那一份完成配對', async () => {
+    const { relay, clock, member, joiner, membership } = setup();
+    // 顯示方（成員）是舊版：只看得到 21003、也只送 21003（以攔截模擬：它發出的新 kind 不送達）
+    relay.intercept = (event) => (event.kind === PAIRING_KIND ? [] : [event]);
+    const offer = createPairingOffer({ role: 'invite', signer: member, pool: relay.pool('M'), membership, relays: RELAYS, clock });
+    const scan = acceptPairingUri(offer.uri!, { signer: joiner, pool: relay.pool('J'), clock });
+    await settle();
+    expect(scan.sas).toBe(offer.sas);
+    scan.confirm();
+    offer.confirm();
+    for (let i = 0; i < 20 && offer.state !== 'complete'; i += 1) await clock.advance(3_000);
+    const [a, b] = await Promise.all([offer.result, scan.result]);
+    expect(a.acknowledged).toBe(true);
+    expect(b.membership.isMember(joiner.pubkey)).toBe(true);
   });
 });

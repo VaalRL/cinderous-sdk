@@ -4,7 +4,8 @@
 //   - 顯示方／掃描方：誰顯示 QR（持有一次性秘密 s、公鑰寫在 QR 裡）、誰掃描；
 //   - 成員／新裝置：誰已經在 Vault 裡（`invite` QR：顯示方是成員；`join` QR：顯示方是新裝置）。
 //
-// 訊息（全部是 NIP-59 禮物包，ephemeral kind 21003，`p`＝對方的身分公鑰；seal 由寄件人的身分金鑰簽章）：
+// 訊息（全部是 NIP-59 禮物包，ephemeral kind 21006（過渡期另送一份舊的 21003，SDK ADR 0147），`p`＝對方的身分公鑰；
+// seal 由寄件人的身分金鑰簽章）：
 //
 //   掃描方                                   顯示方
 //   hello   {p, e掃, d, l}          ──→      驗 pid、到期、只收第一台（第二台＝contested，作廢）
@@ -52,8 +53,20 @@ import {
 } from './uri.js';
 import { randomBytes } from '@noble/hashes/utils.js';
 
-/** 配對訊息的 ephemeral kind（外層與內層相同；接在 21000 信令、21002 通話之後） */
-export const PAIRING_KIND = 21003;
+/**
+ * 配對訊息的 ephemeral kind（外層與內層相同）。
+ *
+ * 原本是 21003，但 Cinderous App 的桌面配對克隆（Cinderous ADR-0072）早就用 21003 做另一套協定（房間金鑰、AEAD），
+ * 所以改用 21006（SDK ADR 0147；21005 已保留給協同邀請）。
+ */
+export const PAIRING_KIND = 21006;
+/**
+ * 舊的配對 kind（v0.92.0 以前）。過渡期（SDK ADR 0147）：兩種都聽；確認對方會新 kind 之前，每則訊息兩種各送一份，
+ * 舊版只看得到 21003 那一份。之後的版本會先停送、再停聽。
+ *
+ * @deprecated 只為了和舊版相容；新程式不要用。
+ */
+export const LEGACY_PAIRING_KIND = 21003;
 /** 使用者比對 SAS、按確認的時限（預設 3 分鐘） */
 export const DEFAULT_PAIRING_CONFIRM_MS = 3 * 60_000;
 /** 掃描方等顯示方回應的時限（預設 60 秒） */
@@ -198,6 +211,8 @@ export class PairingSession {
   #state: PairingState = 'waiting';
   #sub: Subscription | undefined;
   #peer: PairingPeer | undefined;
+  /** 對方送過新 kind（SDK ADR 0147）：之後就不必再送舊 kind 那一份 */
+  #peerOnNewKind = false;
   #peerEphemeral: string | undefined;
   #keys: PairingKeys | undefined;
   #th: Uint8Array | undefined;
@@ -300,7 +315,7 @@ export class PairingSession {
 
   /** @internal */
   start(): void {
-    this.#sub = this.#opts.pool.subscribe([{ kinds: [PAIRING_KIND], '#p': [this.#signer.pubkey] }], {
+    this.#sub = this.#opts.pool.subscribe([{ kinds: [PAIRING_KIND, LEGACY_PAIRING_KIND], '#p': [this.#signer.pubkey] }], {
       onEvent: (event) => this.#ingest(event),
     });
     if (this.position === 'displayer') {
@@ -345,7 +360,7 @@ export class PairingSession {
 
   #ingest(event: Event): void {
     // 完成後新裝置還會多聽一會兒（回覆重送的 welcome），所以只擋失敗
-    if (this.#state === 'failed' || event.kind !== PAIRING_KIND || this.#seen.has(event.id)) return;
+    if (this.#state === 'failed' || (event.kind !== PAIRING_KIND && event.kind !== LEGACY_PAIRING_KIND) || this.#seen.has(event.id)) return;
     this.#seen.add(event.id);
     if (this.#seen.size > MAX_SEEN) this.#seen.delete(this.#seen.values().next().value!);
     if (!event.tags.some((t) => t[0] === 'p' && t[1] === this.#signer.pubkey)) return;
@@ -353,7 +368,8 @@ export class PairingSession {
     let msg: Msg;
     try {
       const opened = openWrap(event as NostrEvent, this.#signer);
-      if (opened.rumor.kind !== PAIRING_KIND || opened.rumor.content.length > MAX_CONTENT) return;
+      // 外層與內層的 kind 要一致（不讓舊 kind 的內容冒充新 kind，反之亦然）
+      if (opened.rumor.kind !== event.kind || opened.rumor.content.length > MAX_CONTENT) return;
       sender = opened.sender;
       msg = JSON.parse(opened.rumor.content) as Msg;
     } catch {
@@ -361,8 +377,12 @@ export class PairingSession {
     }
     if (typeof msg !== 'object' || msg === null || msg.v !== PAIRING_VERSION || msg.p !== this.#pid || sender === this.#signer.pubkey) return;
     try {
+      // 對方用新 kind 送來：處理這則時的回覆就只送新 kind（SDK ADR 0147）。處理完對方沒有成為配對對象（例如 hello 被拒）就還原
+      const before = this.#peerOnNewKind;
+      if (event.kind === PAIRING_KIND && (this.#peer === undefined || sender === this.#peer.pubkey)) this.#peerOnNewKind = true;
       if (this.position === 'displayer') this.#onDisplayer(sender, msg);
       else this.#onScanner(sender, msg);
+      if (this.#peer?.pubkey !== sender) this.#peerOnNewKind = before;
     } catch (error) {
       this.#abort(error instanceof PairingError ? error.reason : 'bad-message', error instanceof Error ? error.message : String(error));
     }
@@ -641,18 +661,22 @@ export class PairingSession {
 
   #send(msg: Msg, recipient?: string): void {
     const to = recipient ?? this.#peer?.pubkey ?? this.invite.pubkey;
-    let event: NostrEvent;
-    try {
-      const now = Math.floor(this.#clock.now() / 1000);
-      event = sealAndWrap({ kind: PAIRING_KIND, created_at: now, tags: [], content: JSON.stringify(msg) }, this.#signer, to, {
-        kind: PAIRING_KIND,
-        created_at: now,
-        tags: [['p', to]],
-      });
-    } catch {
-      return;
+    // 過渡期（SDK ADR 0147）：還不知道對方會不會新 kind，就兩種各送一份；重複的訊息是冪等的
+    const kinds = this.#peerOnNewKind ? [PAIRING_KIND] : [PAIRING_KIND, LEGACY_PAIRING_KIND];
+    for (const kind of kinds) {
+      let event: NostrEvent;
+      try {
+        const now = Math.floor(this.#clock.now() / 1000);
+        event = sealAndWrap({ kind, created_at: now, tags: [], content: JSON.stringify(msg) }, this.#signer, to, {
+          kind,
+          created_at: now,
+          tags: [['p', to]],
+        });
+      } catch {
+        return;
+      }
+      void this.#opts.pool.publish(event as unknown as Event).catch(() => {});
     }
-    void this.#opts.pool.publish(event as unknown as Event).catch(() => {});
   }
 
   #startResend(build: () => Msg): void {
