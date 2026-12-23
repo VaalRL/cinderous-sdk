@@ -4,6 +4,10 @@ Releases are git tags; install one with `npm install github:VaalRL/cinderous-sdk
 
 每個版本是一個 git tag，安裝方式是 `npm install github:VaalRL/cinderous-sdk#vX.Y.Z`。每一版列出那一版的改動（取自 commit 紀錄）；每項改動的理由寫在它引用的 ADR 裡（[docs/adr/](docs/adr/README.md)）。
 
+## v0.95.0 — 2026-12-23
+
+- feat(call): `CallManager` 補齊一對一通話能力（ADR 0149）——`iceTransportPolicy: 'relay'`（只走 TURN）、`subscribe: false` 搭配 `ingest(event)`（應用自己收信令）、`setCamera()`／`onCamera`（換鏡頭，排隊、鏡頭忙碌先停舊的、都開不了降成語音）、ICE 路徑判斷（`classifyIcePath`、`probeIcePath`、`IcePathTracker`，`icePath()`／`refreshIcePath()`／`onIcePath`）
+
 ## v0.94.0 — 2026-12-23
 
 - feat(durability): 發送外送匣 `Outbox`（與 `classifyOk`、`okRetryElsewhere`、`okBorrowed`）從 Cinderous App 搬進 `@cinderous/client/durability`：併發上限節流、依 OK 的兩軸分類退避重試或改用其他座、借用另存一份、重連補送（ADR 0148）

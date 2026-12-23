@@ -4,6 +4,10 @@ export interface MediaTrackLike {
     enabled?: boolean;
     stop(): void;
     applyConstraints?(constraints: unknown): Promise<void>;
+    /** 實際取得的設定（看 `facingMode` 判斷鏡頭朝向；SDK ADR 0149） */
+    getSettings?(): {
+        facingMode?: string;
+    };
 }
 export interface MediaStreamLike {
     getTracks(): MediaTrackLike[];
@@ -78,9 +82,12 @@ export interface CallPeerConnectionLike {
         track?: MediaTrackLike;
     }) => void) | null;
     onconnectionstatechange: (() => void) | null;
+    /** 判斷 ICE 路徑（直連或經 TURN）用；沒有就回報 `unknown`（SDK ADR 0149） */
+    getStats?(): unknown;
 }
 export type CallRtcFactory = (config: {
     iceServers?: unknown[];
+    iceTransportPolicy?: "all" | "relay";
 }) => CallPeerConnectionLike;
 export type GetUserMedia = (constraints: {
     audio: boolean;
