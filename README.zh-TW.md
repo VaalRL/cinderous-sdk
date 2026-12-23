@@ -97,7 +97,7 @@ Cinderous SDK 核心密碼層（`@cinderous/client`）揚棄單一加密協議�
 
 ## 📦 安裝
 
-安裝：從公開的 GitHub repo 以 git 相依安裝，釘住 tag：`npm install github:VaalRL/cinderous-sdk#v0.93.1`（[ADR 0110](docs/adr/0110-public-github-repo-not-npm.md)）。
+安裝：從公開的 GitHub repo 以 git 相依安裝，釘住 tag：`npm install github:VaalRL/cinderous-sdk#v0.93.2`（[ADR 0110](docs/adr/0110-public-github-repo-not-npm.md)）。
 
 > ⚠ **沒有發布到 npm。** npm 上的 `@cinderous` 範圍是不相關的帳號，npm 上任何 `@cinderous/*` 套件都**不是我們發布的**。一律用 GitHub 網址加 tag，並保留 lockfile；不要寫成 `"@cinderous/client": "^0.76.1"` 這種版號範圍，npm 會去 registry 找。
 
