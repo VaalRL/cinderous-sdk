@@ -7,3 +7,6 @@ site/.vitepress/cache/
 examples/iot-device-python/.venv/
 __pycache__/
 .pytest_cache/
+
+# Rust 核心（SDK ADR 0146、0150）
+rust/target/

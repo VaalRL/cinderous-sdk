@@ -87,7 +87,7 @@ export interface CallPeerConnectionLike {
 }
 export type CallRtcFactory = (config: {
     iceServers?: unknown[];
-    iceTransportPolicy?: "all" | "relay";
+    iceTransportPolicy?: 'all' | 'relay';
 }) => CallPeerConnectionLike;
 export type GetUserMedia = (constraints: {
     audio: boolean;

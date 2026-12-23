@@ -11,7 +11,7 @@ class PlainStream {
         return [...this.#tracks];
     }
     getVideoTracks() {
-        return this.#tracks.filter((t) => t.kind === "video");
+        return this.#tracks.filter((t) => t.kind === 'video');
     }
     addTrack(track) {
         if (!this.#tracks.includes(track))
@@ -24,32 +24,24 @@ class PlainStream {
 /** 瀏覽器預設 `new MediaStream(tracks)`；沒有就用最小實作 */
 export function defaultCreateMediaStream() {
     const Ctor = globalThis.MediaStream;
-    return typeof Ctor === "function"
-        ? (tracks) => new Ctor(tracks)
-        : (tracks) => new PlainStream(tracks);
+    return typeof Ctor === 'function' ? (tracks) => new Ctor(tracks) : (tracks) => new PlainStream(tracks);
 }
 /** 鏡頭忙碌（多數手機不能同時開兩顆）：只有這類錯誤才值得「先關舊的再開新的」（Cinderous ADR-0424） */
 export function isCameraBusy(error) {
     const name = error?.name;
-    return (name === "NotReadableError" ||
-        name === "TrackStartError" ||
-        name === "AbortError");
+    return name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError';
 }
 /** 協商過（或環境沒有 mid 可看）、還沒停的 transceiver */
 export function isNegotiated(t) {
-    return t.mid !== null && t.direction !== "stopped";
+    return t.mid !== null && t.direction !== 'stopped';
 }
 /** 瀏覽器預設；沒有就回 null，建構 `CallManager` 時要自己注入 */
 export function defaultCallRtc() {
     const Ctor = globalThis.RTCPeerConnection;
-    return typeof Ctor === "function"
-        ? (config) => new Ctor(config)
-        : null;
+    return typeof Ctor === 'function' ? (config) => new Ctor(config) : null;
 }
 export function defaultGetUserMedia() {
     const devices = globalThis.navigator?.mediaDevices;
-    return devices?.getUserMedia
-        ? (constraints) => devices.getUserMedia(constraints)
-        : null;
+    return devices?.getUserMedia ? (constraints) => devices.getUserMedia(constraints) : null;
 }
 //# sourceMappingURL=media.js.map

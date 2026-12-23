@@ -1,4 +1,6 @@
 import type { Identity } from '../identity.js';
+import type { CryptoEngineType } from './types.js';
+import type { EkKey } from '../protocol/ek-envelope.js';
 import type { NostrEvent } from '../protocol/event.js';
 import type { Opened, RumorInput, WrapSpec } from '../protocol/nip59.js';
 /** 對方的加密等級比先前釘選的弱（或公告不見了）：可能有人在中間把它剝掉（PRD 3.4）。 */
@@ -31,6 +33,11 @@ export interface CinderEkOptions {
     rotateIntervalMs?: number;
     graceMs?: number;
     now?: () => number;
+    /**
+     * 公告 `crypto_engines` 標籤宣告哪些引擎（SDK ADR 0151）。預設 `SUPPORTED_ENGINES`（含 `double-ratchet`）；
+     * 沒有雙棘輪的應用（例如 Cinderous App）要設 `['cinder-ek']`，否則對方可能選雙棘輪來談。
+     */
+    engines?: readonly CryptoEngineType[];
 }
 export type OpenedWith = Opened & {
     /** `ek`＝用 EK 解開（前向保密）；`identity`＝對方封給身分金鑰（對方沒開 FS 或還不知道我的 EK） */
@@ -46,10 +53,24 @@ export declare class CinderEkKeyring {
     private constructor();
     /** 新的金鑰環：生成第一把 EK。 */
     static create(identity: Identity, opts?: CinderEkOptions): CinderEkKeyring;
-    /** 從 `exportState` 的內容還原。格式不對就丟例外，不會默默變成空的金鑰環。 */
+    /**
+     * 從 `exportState` 的內容還原。格式不對就丟例外，不會默默變成空的金鑰環。
+     * `keys: []`＝沒有 EK（未啟用或已退場，釘選仍要保留；SDK ADR 0151）；舊的布林釘選 `true` 讀成 `{ scheme: 'ek-v1', at: 0 }`。
+     */
     static fromState(identity: Identity, json: string, opts?: CinderEkOptions): CinderEkKeyring;
     /** 匯出狀態（含 EK 私鑰）：App 必須加密後再保存。不含身分私鑰。 */
     exportState(): string;
+    /** 有沒有任何 EK（`false`＝未啟用或已退場：`buildAnnounce`、`currentPublicKey` 會丟例外，`seal` 不夾 EK） */
+    get hasKeys(): boolean;
+    /** 所有 EK（目前＋寬限期內），分發給自己的其他裝置用（`buildEkEnvelope`）。含私鑰。 */
+    exportEkKeys(): EkKey[];
+    /**
+     * 加入自己其他裝置分發來的 EK（`openEkEnvelope` 的結果；SDK ADR 0151）。回傳有沒有變動。
+     * - 每把都驗：`nsec` 解得開、算出的公鑰等於 `pk`、種子展得開；任何一把不對就整批丟例外，什麼都不改。
+     * - 已經有同一把時，只在**補得上種子**時才動（Cinderous ADR-0403：沒種子的那份不能把有種子的洗掉）。
+     * - 合併後照寬限期修剪。
+     */
+    addKeys(keys: readonly EkKey[]): boolean;
     /** 目前的 EK 公鑰 */
     get currentPublicKey(): string;
     /** 滿輪替週期（預設 7 天）就換一把新的，並刪掉過了寬限期的舊私鑰。回傳是否換了。 */

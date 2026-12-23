@@ -1,10 +1,10 @@
-import type { Identity } from "../identity.js";
-import type { NostrEvent } from "../protocol/event.js";
-import { type CallEndReason, type CallFailureReason, type CallMedia, type CallState } from "../protocol/call.js";
-import { type CameraFacing, type CameraSelection, type VideoQuality } from "../protocol/video-quality.js";
-import type { RelayTransport } from "../relay-pool.js";
-import { type CallRtcFactory, type CreateMediaStream, type GetUserMedia, type MediaStreamLike } from "./media.js";
-import { type IcePath } from "./ice-path.js";
+import type { Identity } from '../identity.js';
+import type { NostrEvent } from '../protocol/event.js';
+import { type CallEndReason, type CallFailureReason, type CallMedia, type CallState } from '../protocol/call.js';
+import { type CameraFacing, type CameraSelection, type VideoQuality } from '../protocol/video-quality.js';
+import type { RelayTransport } from '../relay-pool.js';
+import { type CallRtcFactory, type CreateMediaStream, type GetUserMedia, type MediaStreamLike } from './media.js';
+import { type IcePath } from './ice-path.js';
 export interface CallManagerOptions {
     identity: Identity;
     transport: RelayTransport;
@@ -20,7 +20,7 @@ export interface CallManagerOptions {
     /** 另一個通話（例如 `GroupCallManager`）進行中：來電一律回忙線（SDK ADR 0141） */
     isBusy?: () => boolean;
     /** `'relay'`＝只走 TURN（不洩漏自己的 IP；SDK ADR 0149）。預設 `'all'` */
-    iceTransportPolicy?: "all" | "relay";
+    iceTransportPolicy?: 'all' | 'relay';
     /**
      * 要不要自己訂閱通話信令（預設 true）。應用已經自己收 kind 21002（例如有自己的連線層）時設 false，
      * 收到的事件交給 {@link CallManager.ingest}（SDK ADR 0149）。

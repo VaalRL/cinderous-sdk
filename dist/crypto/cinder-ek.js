@@ -5,10 +5,10 @@
 // - 狀態（EK 私鑰、後量子種子、對方的釘選）由 `exportState` 交給 App 自己加密保存；這裡不碰儲存。
 // - 🔴 後量子只保護加密，簽章仍是 secp256k1：不得對外稱「量子安全」（Cinderous ADR-0306 D2.2）。
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
-import { engineCapabilityTag } from './presets.js';
+import { engineCapabilityTag, SUPPORTED_ENGINES } from './presets.js';
 import { decodePqPublicKey, encodePqPublicKey, encodePqSeed, generatePqSeed, pqKeyFromStored, } from '../protocol/hybrid-kem.js';
-import { getPublicKey } from '../protocol/keys.js';
-import { EK_ANNOUNCE_KIND, ekAnnounceContent, FS_CAPABILITY, FS_CAPABILITY_PQ, FS_GRACE_MS, FS_ROTATE_INTERVAL_MS, generateEncryptionKey, openWrapWithEks, pinAfterDeclare, pinIsDowngraded, pruneFsKeys, readEkAnnounce, shouldRotateFs, withEkHint, } from '../protocol/subkey.js';
+import { getPublicKey, nsecDecode, nsecEncode } from '../protocol/keys.js';
+import { EK_ANNOUNCE_KIND, ekAnnounceContent, FS_CAPABILITY, FS_CAPABILITY_PQ, FS_GRACE_MS, FS_ROTATE_INTERVAL_MS, generateEncryptionKey, openWrapWithEks, pinAfterDeclare, pinIsDowngraded, pruneFsKeys, readEkAnnounce, readPin, shouldRotateFs, withEkHint, } from '../protocol/subkey.js';
 /** 對方的加密等級比先前釘選的弱（或公告不見了）：可能有人在中間把它剝掉（PRD 3.4）。 */
 export class SecurityDowngradeError extends Error {
     peer;
@@ -46,6 +46,7 @@ export class CinderEkKeyring {
     #rotateIntervalMs;
     #graceMs;
     #now;
+    #engines;
     #keys;
     #pins;
     #seen;
@@ -57,6 +58,7 @@ export class CinderEkKeyring {
         this.#rotateIntervalMs = opts.rotateIntervalMs ?? FS_ROTATE_INTERVAL_MS;
         this.#graceMs = opts.graceMs ?? FS_GRACE_MS;
         this.#now = opts.now ?? Date.now;
+        this.#engines = opts.engines ?? SUPPORTED_ENGINES;
         this.#keys = state.keys;
         this.#pins = state.pins;
         this.#seen = state.seen;
@@ -67,7 +69,10 @@ export class CinderEkKeyring {
         ring.#keys.push(ring.#newKey());
         return ring;
     }
-    /** 從 `exportState` 的內容還原。格式不對就丟例外，不會默默變成空的金鑰環。 */
+    /**
+     * 從 `exportState` 的內容還原。格式不對就丟例外，不會默默變成空的金鑰環。
+     * `keys: []`＝沒有 EK（未啟用或已退場，釘選仍要保留；SDK ADR 0151）；舊的布林釘選 `true` 讀成 `{ scheme: 'ek-v1', at: 0 }`。
+     */
     static fromState(identity, json, opts = {}) {
         const state = JSON.parse(json);
         const bad = () => {
@@ -80,11 +85,18 @@ export class CinderEkKeyring {
             Number.isFinite(k.at) &&
             // 壞掉的種子會讓這把默默變成純古典 ⇒ 我的公告退回古典 ⇒ 釘選過我的人全部報降級（安全審查 #12）
             (k.pq === undefined || pqKeyFromStored(k.pq) !== undefined);
-        if (state.v !== 1 || !Array.isArray(state.keys) || state.keys.length === 0 || !state.keys.every(validKey))
+        if (state.v !== 1 || !Array.isArray(state.keys) || !state.keys.every(validKey))
             bad();
-        const pins = state.pins ?? {};
-        if (!isObject(pins) || !Object.values(pins).every((pin) => isObject(pin) && typeof pin.scheme === 'string' && Number.isFinite(pin.at)))
+        const rawPins = (state.pins ?? {});
+        if (!isObject(rawPins))
             bad();
+        const pins = {};
+        for (const [peer, raw] of Object.entries(rawPins)) {
+            const pin = raw === true ? readPin(raw) : raw;
+            if (!isObject(pin) || typeof pin.scheme !== 'string' || !Number.isFinite(pin.at))
+                bad();
+            pins[peer] = pin;
+        }
         const seen = state.seen ?? {};
         if (!isObject(seen) || !Object.values(seen).every((at) => Number.isFinite(at)))
             bad();
@@ -95,12 +107,60 @@ export class CinderEkKeyring {
         const state = { v: 1, keys: this.#keys, pins: this.#pins, seen: this.#seen };
         return JSON.stringify(state);
     }
+    /** 有沒有任何 EK（`false`＝未啟用或已退場：`buildAnnounce`、`currentPublicKey` 會丟例外，`seal` 不夾 EK） */
+    get hasKeys() {
+        return this.#keys.length > 0;
+    }
+    /** 所有 EK（目前＋寬限期內），分發給自己的其他裝置用（`buildEkEnvelope`）。含私鑰。 */
+    exportEkKeys() {
+        return this.#keys.map((k) => ({ nsec: nsecEncode(hexToBytes(k.sk)), pk: getPublicKey(hexToBytes(k.sk)), at: k.at, ...(k.pq ? { pq: k.pq } : {}) }));
+    }
+    /**
+     * 加入自己其他裝置分發來的 EK（`openEkEnvelope` 的結果；SDK ADR 0151）。回傳有沒有變動。
+     * - 每把都驗：`nsec` 解得開、算出的公鑰等於 `pk`、種子展得開；任何一把不對就整批丟例外，什麼都不改。
+     * - 已經有同一把時，只在**補得上種子**時才動（Cinderous ADR-0403：沒種子的那份不能把有種子的洗掉）。
+     * - 合併後照寬限期修剪。
+     */
+    addKeys(keys) {
+        const incoming = keys.map((k) => {
+            let sk;
+            try {
+                sk = nsecDecode(k.nsec);
+            }
+            catch {
+                throw new Error('Cinder EK：分發來的私鑰格式不正確');
+            }
+            if (getPublicKey(sk) !== k.pk)
+                throw new Error('Cinder EK：分發來的私鑰與公鑰不符');
+            if (!Number.isFinite(k.at))
+                throw new Error('Cinder EK：分發來的金鑰時間不正確');
+            if (k.pq !== undefined && pqKeyFromStored(k.pq) === undefined)
+                throw new Error('Cinder EK：分發來的後量子種子不正確');
+            return { sk: bytesToHex(sk), at: k.at, ...(k.pq ? { pq: k.pq } : {}) };
+        });
+        const bySk = new Map(this.#keys.map((k) => [k.sk, k]));
+        let changed = false;
+        for (const k of incoming) {
+            const had = bySk.get(k.sk);
+            if (had && (had.pq || !k.pq))
+                continue;
+            bySk.set(k.sk, had ? { ...had, pq: k.pq } : k);
+            changed = true;
+        }
+        if (!changed)
+            return false;
+        this.#keys = pruneFsKeys([...bySk.values()], this.#now(), this.#graceMs);
+        return true;
+    }
     /** 目前的 EK 公鑰 */
     get currentPublicKey() {
         return getPublicKey(hexToBytes(this.#current().sk));
     }
     /** 滿輪替週期（預設 7 天）就換一把新的，並刪掉過了寬限期的舊私鑰。回傳是否換了。 */
     rotateIfDue() {
+        // 沒有 EK＝未啟用或已退場：不自己生一把出來（要啟用請用 `create`）
+        if (this.#keys.length === 0)
+            return false;
         const now = this.#now();
         const due = shouldRotateFs(this.#keys, now, this.#rotateIntervalMs);
         if (due)
@@ -124,7 +184,7 @@ export class CinderEkKeyring {
             kind: EK_ANNOUNCE_KIND,
             created_at: Math.floor(this.#now() / 1000),
             // 能力宣告（PRD 3.5.3；SDK ADR 0014）：放在 tags，舊版讀者（今天的 Cinderous App）直接忽略
-            tags: [engineCapabilityTag()],
+            tags: [engineCapabilityTag(this.#engines)],
             content: ekAnnounceContent(this.currentPublicKey, pq ? { pq: encodePqPublicKey(pq.pk) } : {}),
         });
     }
@@ -135,7 +195,7 @@ export class CinderEkKeyring {
      */
     seal(rumor, peer, announce, wrap) {
         const recipient = this.#recipientFor(peer, announce);
-        const tags = withEkHint(rumor.tags, this.currentPublicKey);
+        const tags = this.hasKeys ? withEkHint(rumor.tags, this.currentPublicKey) : rumor.tags;
         return this.#identity.sealAndWrap({ ...rumor, tags }, recipient, wrap);
     }
     /** 解封：依序試目前的 EK、寬限期內的舊 EK，最後退回身分金鑰。 */
@@ -188,6 +248,8 @@ export class CinderEkKeyring {
         return pq ? { pk: parsed.ek, pq } : { pk: parsed.ek };
     }
     #current() {
+        if (this.#keys.length === 0)
+            throw new Error('Cinder EK：沒有 EK（未啟用或已退場）');
         return this.#keys.reduce((newest, k) => (k.at > newest.at ? k : newest));
     }
     #newKey() {

@@ -25,3 +25,21 @@ jobs:
       - run: npm run check
       # 說明網站（SDK ADR 0113）：建置失敗＝有壞掉的連結或頁面編譯不過；部署在 pages.yml
       - run: npm run docs:build
+
+  # Rust 核心 cinderous-core（SDK ADR 0150）：向量由上面的 TypeScript 測試產生並比對，這裡確認 Rust 逐位元組通過
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked

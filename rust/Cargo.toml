@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["cinderous-core"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-only"
+repository = "https://github.com/VaalRL/cinderous-sdk"
+
+[profile.release]
+lto = true
+codegen-units = 1

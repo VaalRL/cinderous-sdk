@@ -44,56 +44,24 @@ export interface CallPeerConnectionLike {
   readonly connectionState: string;
   createOffer(): Promise<{ type: string; sdp?: string }>;
   createAnswer(): Promise<{ type: string; sdp?: string }>;
-  setLocalDescription(description: {
-    type: string;
-    sdp?: string;
-  }): Promise<void>;
-  setRemoteDescription(description: {
-    type: string;
-    sdp: string;
-  }): Promise<void>;
-  addIceCandidate(candidate: {
-    candidate: string;
-    sdpMid?: string | null;
-    sdpMLineIndex?: number | null;
-  }): Promise<void>;
+  setLocalDescription(description: { type: string; sdp?: string }): Promise<void>;
+  setRemoteDescription(description: { type: string; sdp: string }): Promise<void>;
+  addIceCandidate(candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null }): Promise<void>;
   addTrack(track: MediaTrackLike, stream: MediaStreamLike): unknown;
-  addTransceiver(
-    kind: string,
-    init: { direction: string; streams?: MediaStreamLike[] },
-  ): unknown;
+  addTransceiver(kind: string, init: { direction: string; streams?: MediaStreamLike[] }): unknown;
   getTransceivers(): RtpTransceiverLike[];
   getSenders(): RtpSenderLike[];
   close(): void;
-  onicecandidate:
-    | ((event: {
-        candidate: {
-          candidate: string;
-          sdpMid?: string | null;
-          sdpMLineIndex?: number | null;
-        } | null;
-      }) => void)
-    | null;
+  onicecandidate: ((event: { candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null } | null }) => void) | null;
   /** 🔴 `streams` 可能是空的（對方的 transceiver 沒綁 stream）：一定要看 `track`（Cinderous ADR-0424） */
-  ontrack:
-    | ((event: {
-        streams: readonly MediaStreamLike[];
-        track?: MediaTrackLike;
-      }) => void)
-    | null;
+  ontrack: ((event: { streams: readonly MediaStreamLike[]; track?: MediaTrackLike }) => void) | null;
   onconnectionstatechange: (() => void) | null;
   /** 判斷 ICE 路徑（直連或經 TURN）用；沒有就回報 `unknown`（SDK ADR 0149） */
   getStats?(): unknown;
 }
 
-export type CallRtcFactory = (config: {
-  iceServers?: unknown[];
-  iceTransportPolicy?: "all" | "relay";
-}) => CallPeerConnectionLike;
-export type GetUserMedia = (constraints: {
-  audio: boolean;
-  video: unknown;
-}) => Promise<MediaStreamLike>;
+export type CallRtcFactory = (config: { iceServers?: unknown[]; iceTransportPolicy?: 'all' | 'relay' }) => CallPeerConnectionLike;
+export type GetUserMedia = (constraints: { audio: boolean; video: unknown }) => Promise<MediaStreamLike>;
 /** 用一組軌建一個新的串流物件（瀏覽器是 `new MediaStream(tracks)`） */
 export type CreateMediaStream = (tracks: MediaTrackLike[]) => MediaStreamLike;
 
@@ -107,7 +75,7 @@ class PlainStream implements MediaStreamLike {
     return [...this.#tracks];
   }
   getVideoTracks() {
-    return this.#tracks.filter((t) => t.kind === "video");
+    return this.#tracks.filter((t) => t.kind === 'video');
   }
   addTrack(track: MediaTrackLike) {
     if (!this.#tracks.includes(track)) this.#tracks.push(track);
@@ -119,49 +87,28 @@ class PlainStream implements MediaStreamLike {
 
 /** 瀏覽器預設 `new MediaStream(tracks)`；沒有就用最小實作 */
 export function defaultCreateMediaStream(): CreateMediaStream {
-  const Ctor = (
-    globalThis as { MediaStream?: new (tracks: unknown[]) => unknown }
-  ).MediaStream;
-  return typeof Ctor === "function"
-    ? (tracks) => new Ctor(tracks) as MediaStreamLike
-    : (tracks) => new PlainStream(tracks);
+  const Ctor = (globalThis as { MediaStream?: new (tracks: unknown[]) => unknown }).MediaStream;
+  return typeof Ctor === 'function' ? (tracks) => new Ctor(tracks) as MediaStreamLike : (tracks) => new PlainStream(tracks);
 }
 
 /** 鏡頭忙碌（多數手機不能同時開兩顆）：只有這類錯誤才值得「先關舊的再開新的」（Cinderous ADR-0424） */
 export function isCameraBusy(error: unknown): boolean {
   const name = (error as { name?: unknown } | null)?.name;
-  return (
-    name === "NotReadableError" ||
-    name === "TrackStartError" ||
-    name === "AbortError"
-  );
+  return name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError';
 }
 
 /** 協商過（或環境沒有 mid 可看）、還沒停的 transceiver */
 export function isNegotiated(t: RtpTransceiverLike): boolean {
-  return t.mid !== null && t.direction !== "stopped";
+  return t.mid !== null && t.direction !== 'stopped';
 }
 
 /** 瀏覽器預設；沒有就回 null，建構 `CallManager` 時要自己注入 */
 export function defaultCallRtc(): CallRtcFactory | null {
-  const Ctor = (
-    globalThis as { RTCPeerConnection?: new (config: unknown) => unknown }
-  ).RTCPeerConnection;
-  return typeof Ctor === "function"
-    ? (config) => new Ctor(config) as CallPeerConnectionLike
-    : null;
+  const Ctor = (globalThis as { RTCPeerConnection?: new (config: unknown) => unknown }).RTCPeerConnection;
+  return typeof Ctor === 'function' ? (config) => new Ctor(config) as CallPeerConnectionLike : null;
 }
 
 export function defaultGetUserMedia(): GetUserMedia | null {
-  const devices = (
-    globalThis as {
-      navigator?: {
-        mediaDevices?: { getUserMedia?: (c: unknown) => Promise<unknown> };
-      };
-    }
-  ).navigator?.mediaDevices;
-  return devices?.getUserMedia
-    ? (constraints) =>
-        devices.getUserMedia!(constraints) as Promise<MediaStreamLike>
-    : null;
+  const devices = (globalThis as { navigator?: { mediaDevices?: { getUserMedia?: (c: unknown) => Promise<unknown> } } }).navigator?.mediaDevices;
+  return devices?.getUserMedia ? (constraints) => devices.getUserMedia!(constraints) as Promise<MediaStreamLike> : null;
 }

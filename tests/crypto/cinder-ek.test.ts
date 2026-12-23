@@ -113,7 +113,8 @@ describe('保存', () => {
   });
 
   it('壞掉的狀態 → 丟例外（不默默變成空的金鑰環）', () => {
-    expect(() => CinderEkKeyring.fromState(Identity.generate(), '{"v":1,"keys":[]}')).toThrow();
+    expect(() => CinderEkKeyring.fromState(Identity.generate(), '{"v":1}')).toThrow();
+    expect(() => CinderEkKeyring.fromState(Identity.generate(), '{"v":1,"keys":[{"sk":"zz","at":1}]}')).toThrow();
     expect(() => CinderEkKeyring.fromState(Identity.generate(), 'not json')).toThrow();
   });
 });

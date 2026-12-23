@@ -27,7 +27,7 @@
 // （把關要保守 ⇒ 該把 `unknown` 當 `relay` 辦，見 ADR-0344 §後續行動）。
 /** 只取字串，其餘一律視為缺席。 */
 function str(v) {
-    return typeof v === "string" ? v : undefined;
+    return typeof v === 'string' ? v : undefined;
 }
 /** 由 candidate id 取出該候選的 `candidateType`（`host`/`srflx`/`prflx`/`relay`）。 */
 function candidateType(byId, id) {
@@ -37,11 +37,11 @@ function candidateType(byId, id) {
     const entry = byId.get(key);
     if (!entry)
         return undefined;
-    const type = str(entry["type"]);
+    const type = str(entry['type']);
     // 僅接受候選類報告，避免 id 撞名時誤讀成別種 stats。
-    if (type !== "local-candidate" && type !== "remote-candidate")
+    if (type !== 'local-candidate' && type !== 'remote-candidate')
         return undefined;
-    return str(entry["candidateType"]);
+    return str(entry['candidateType']);
 }
 /**
  * 找出被選中的 candidate-pair。依序嘗試四種來源——前兩種涵蓋實務上所有瀏覽器，
@@ -50,23 +50,23 @@ function candidateType(byId, id) {
 function selectPair(byId, pairs, transports) {
     // ① `transport.selectedCandidatePairId`（Chrome/Edge/Safari）。
     for (const transport of transports) {
-        const id = str(transport["selectedCandidatePairId"]);
+        const id = str(transport['selectedCandidatePairId']);
         if (id === undefined)
             continue;
         const pair = byId.get(id);
-        if (pair && str(pair["type"]) === "candidate-pair")
+        if (pair && str(pair['type']) === 'candidate-pair')
             return pair;
     }
     // ② 配對自帶 `selected`（Firefox）。
-    const selected = pairs.filter((p) => p["selected"] === true);
+    const selected = pairs.filter((p) => p['selected'] === true);
     if (selected.length === 1)
         return selected[0];
     // ③ 已提名且成功——唯一一組才採信（歷史上的 aggressive nomination 可能有多組）。
-    const nominated = pairs.filter((p) => p["nominated"] === true && str(p["state"]) === "succeeded");
+    const nominated = pairs.filter((p) => p['nominated'] === true && str(p['state']) === 'succeeded');
     if (nominated.length === 1)
         return nominated[0];
     // ④ 最後退路：整張圖只有一組成功配對，那它就是在用的那組。
-    const succeeded = pairs.filter((p) => str(p["state"]) === "succeeded");
+    const succeeded = pairs.filter((p) => str(p['state']) === 'succeeded');
     if (succeeded.length === 1)
         return succeeded[0];
     return undefined;
@@ -77,34 +77,34 @@ function selectPair(byId, pairs, transports) {
  */
 export function classifyIcePath(reports) {
     if (!reports)
-        return "unknown";
+        return 'unknown';
     const byId = new Map();
     const pairs = [];
     const transports = [];
     for (const report of reports) {
-        if (!report || typeof report !== "object")
+        if (!report || typeof report !== 'object')
             continue;
-        const id = str(report["id"]);
+        const id = str(report['id']);
         if (id !== undefined)
             byId.set(id, report);
-        const type = str(report["type"]);
-        if (type === "candidate-pair")
+        const type = str(report['type']);
+        if (type === 'candidate-pair')
             pairs.push(report);
-        else if (type === "transport")
+        else if (type === 'transport')
             transports.push(report);
     }
     const pair = selectPair(byId, pairs, transports);
     if (!pair)
-        return "unknown";
-    const local = candidateType(byId, pair["localCandidateId"]);
-    const remote = candidateType(byId, pair["remoteCandidateId"]);
+        return 'unknown';
+    const local = candidateType(byId, pair['localCandidateId']);
+    const remote = candidateType(byId, pair['remoteCandidateId']);
     // 任一端是 relay ⇒ 位元組必經那台 TURN。只要看到一端就能下結論，不必兩端都解得出。
-    if (local === "relay" || remote === "relay")
-        return "relay";
+    if (local === 'relay' || remote === 'relay')
+        return 'relay';
     // 兩端都解出來且都不是 relay，才敢說直連；只解出一端＝資訊不足。
     if (local !== undefined && remote !== undefined)
-        return "direct";
-    return "unknown";
+        return 'direct';
+    return 'unknown';
 }
 /**
  * 把 `getStats()` 的回傳正規化成一串報告。
@@ -113,24 +113,24 @@ export function classifyIcePath(reports) {
  * 不是報告本身。必須走 `values()`。陣列（測試替身）剛好也有 `values()`，同一條路徑通吃。
  */
 function toEntries(report) {
-    if (!report || typeof report !== "object")
+    if (!report || typeof report !== 'object')
         return [];
     const source = report;
     const out = [];
     const push = (value) => {
-        if (value && typeof value === "object")
+        if (value && typeof value === 'object')
             out.push(value);
     };
-    if (typeof source.values === "function") {
+    if (typeof source.values === 'function') {
         for (const value of source.values())
             push(value);
         return out;
     }
-    if (typeof source.forEach === "function") {
+    if (typeof source.forEach === 'function') {
         source.forEach(push);
         return out;
     }
-    if (typeof source[Symbol.iterator] === "function") {
+    if (typeof source[Symbol.iterator] === 'function') {
         for (const value of source)
             push(value);
     }
@@ -143,14 +143,14 @@ function toEntries(report) {
  */
 export async function probeIcePath(pc) {
     const getStats = pc?.getStats;
-    if (typeof getStats !== "function")
-        return "unknown";
+    if (typeof getStats !== 'function')
+        return 'unknown';
     try {
         const report = await Promise.resolve(getStats.call(pc));
         return classifyIcePath(toEntries(report));
     }
     catch {
-        return "unknown";
+        return 'unknown';
     }
 }
 /**
@@ -176,7 +176,7 @@ export const PATH_PROBE_DELAYS_MS = [0, 1_000, 4_000, 15_000];
  */
 export class IcePathTracker {
     onChange;
-    current = "unknown";
+    current = 'unknown';
     timers = [];
     generation = 0;
     /** @param onChange 只在**判定改變**時呼叫（同值不重發，避免 UI 被洗版）。 */
@@ -209,7 +209,7 @@ export class IcePathTracker {
             clearTimeout(timer);
         this.timers = [];
         this.generation += 1;
-        this.current = "unknown";
+        this.current = 'unknown';
     }
     async probe(source, gen) {
         if (gen !== this.generation)

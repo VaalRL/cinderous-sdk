@@ -1,11 +1,11 @@
 /** 這條連線的位元組實際走哪條路。 */
 export type IcePath = 
 /** 兩端直連（host/srflx/prflx 配對）——不經任何伺服器，站方零流量成本。 */
-"direct"
+'direct'
 /** 經 TURN 中繼轉送（任一端為 relay 候選）——**按流量計費**，內容仍為 DTLS 密文。 */
- | "relay"
+ | 'relay'
 /** 尚未探測、瀏覽器未提供 stats、或圖中資訊不足以斷定。**不代表沒連上。** */
- | "unknown";
+ | 'unknown';
 /** 單筆 RTCStats 的最小讀取形狀（stats 來自瀏覽器＝外部輸入，一律防禦性讀取）。 */
 export interface IceStatsEntry {
     readonly [key: string]: unknown;

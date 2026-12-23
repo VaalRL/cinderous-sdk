@@ -4,6 +4,12 @@ Releases are git tags; install one with `npm install github:VaalRL/cinderous-sdk
 
 每個版本是一個 git tag，安裝方式是 `npm install github:VaalRL/cinderous-sdk#vX.Y.Z`。每一版列出那一版的改動（取自 commit 紀錄）；每項改動的理由寫在它引用的 ADR 裡（[docs/adr/](docs/adr/README.md)）。
 
+## v0.96.0 — 2026-12-23
+
+- feat(crypto): `CinderEkKeyring` 補強（ADR 0151）——`engines` 選項（只宣告 `cinder-ek`）、`exportEkKeys()`、`addKeys()`（逐把驗證、整批失敗不改狀態、有種子的不被沒種子的洗掉）、`hasKeys`
+- **行為變更**：`fromState` 接受 `keys: []`（空金鑰環：不輪替、不能公告、`seal` 不夾 EK、`open` 退回身分金鑰），以及舊的布林釘選 `true`（讀成 `{ scheme: 'ek-v1', at: 0 }`）
+- Rust 核心 `cinderous-core` 第一批（ADR 0150）隨這一版進公開 repo：`rust/`
+
 ## v0.95.0 — 2026-12-23
 
 - feat(call): `CallManager` 補齊一對一通話能力（ADR 0149）——`iceTransportPolicy: 'relay'`（只走 TURN）、`subscribe: false` 搭配 `ingest(event)`（應用自己收信令）、`setCamera()`／`onCamera`（換鏡頭，排隊、鏡頭忙碌先停舊的、都開不了降成語音）、ICE 路徑判斷（`classifyIcePath`、`probeIcePath`、`IcePathTracker`，`icePath()`／`refreshIcePath()`／`onIcePath`）
