@@ -4,6 +4,10 @@ Releases are git tags; install one with `npm install github:VaalRL/cinderous-sdk
 
 每個版本是一個 git tag，安裝方式是 `npm install github:VaalRL/cinderous-sdk#vX.Y.Z`。每一版列出那一版的改動（取自 commit 紀錄）；每項改動的理由寫在它引用的 ADR 裡（[docs/adr/](docs/adr/README.md)）。
 
+## v0.97.0 — 2026-12-23
+
+- feat(crypto): `CinderEkKeyring.rotate()`（立刻換一把；空金鑰環＝重新啟用）與 `prune()`（只修剪過了寬限期的舊 EK）（ADR 0152）
+
 ## v0.96.0 — 2026-12-23
 
 - feat(crypto): `CinderEkKeyring` 補強（ADR 0151）——`engines` 選項（只宣告 `cinder-ek`）、`exportEkKeys()`、`addKeys()`（逐把驗證、整批失敗不改狀態、有種子的不被沒種子的洗掉）、`hasKeys`

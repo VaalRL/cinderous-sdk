@@ -75,6 +75,13 @@ export declare class CinderEkKeyring {
     get currentPublicKey(): string;
     /** 滿輪替週期（預設 7 天）就換一把新的，並刪掉過了寬限期的舊私鑰。回傳是否換了。 */
     rotateIfDue(): boolean;
+    /**
+     * 不管到期沒，立刻換一把新的 EK（手動換鑰；空金鑰環＝重新啟用，生第一把），並修剪過了寬限期的舊私鑰（SDK ADR 0152）。
+     * 舊的那把留到寬限期滿，還在路上的訊息照樣解得開。
+     */
+    rotate(): void;
+    /** 只修剪過了寬限期的舊私鑰，不換新的。回傳有沒有刪掉任何一把（SDK ADR 0152）。 */
+    prune(): boolean;
     /** 我的 kind 10040 公告（身分簽章）：輪替後要重新發布。 */
     buildAnnounce(): NostrEvent;
     /**

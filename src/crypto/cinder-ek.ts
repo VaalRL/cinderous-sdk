@@ -234,7 +234,23 @@ export class CinderEkKeyring {
     const now = this.#now();
     const due = shouldRotateFs(this.#keys, now, this.#rotateIntervalMs);
     if (due) this.#keys.push(this.#newKey());
-    const kept = pruneFsKeys(this.#keys, now, this.#graceMs);
+    this.prune();
+    return due;
+  }
+
+  /**
+   * 不管到期沒，立刻換一把新的 EK（手動換鑰；空金鑰環＝重新啟用，生第一把），並修剪過了寬限期的舊私鑰（SDK ADR 0152）。
+   * 舊的那把留到寬限期滿，還在路上的訊息照樣解得開。
+   */
+  rotate(): void {
+    this.#keys.push(this.#newKey());
+    this.prune();
+  }
+
+  /** 只修剪過了寬限期的舊私鑰，不換新的。回傳有沒有刪掉任何一把（SDK ADR 0152）。 */
+  prune(): boolean {
+    const kept = pruneFsKeys(this.#keys, this.#now(), this.#graceMs);
+    if (kept.length === this.#keys.length) return false;
     // 刪掉的 EK：展開過的 ML-KEM 私鑰也從快取清掉、清零（安全審查 #11）
     for (const removed of this.#keys.filter((k) => !kept.includes(k))) {
       if (removed.pq) {
@@ -243,7 +259,7 @@ export class CinderEkKeyring {
       }
     }
     this.#keys = kept;
-    return due;
+    return true;
   }
 
   /** 我的 kind 10040 公告（身分簽章）：輪替後要重新發布。 */

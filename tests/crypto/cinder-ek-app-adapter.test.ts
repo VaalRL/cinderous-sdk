@@ -167,3 +167,31 @@ describe('空金鑰環與舊釘選', () => {
     expect(() => CinderEkKeyring.fromState(bob, JSON.stringify({ ...base, pins: { [peer]: false } }))).toThrow();
   });
 });
+
+describe('手動換鑰與只修剪（SDK ADR 0152）', () => {
+  it('rotate() 不管到期沒都換一把；舊的留到寬限期滿仍解得開', () => {
+    const time = clock();
+    const bob = Identity.generate();
+    const alice = CinderEkKeyring.create(Identity.generate(), { now: time.now });
+    const ring = CinderEkKeyring.create(bob, { now: time.now });
+    const first = ring.currentPublicKey;
+    const wrap = alice.seal(rumor('舊 EK'), bob.pubkey, ring.buildAnnounce(), { kind: 1059, tags: [] });
+    time.advance(DAY);
+    ring.rotate();
+    expect(ring.currentPublicKey).not.toBe(first);
+    expect(ring.exportEkKeys()).toHaveLength(2);
+    expect(ring.open(wrap)).toMatchObject({ via: 'ek' });
+    time.advance(8 * DAY);
+    expect(ring.prune()).toBe(true);
+    expect(ring.exportEkKeys().map((k) => k.pk)).toEqual([ring.currentPublicKey]);
+    expect(ring.prune()).toBe(false);
+  });
+
+  it('空金鑰環 rotate() ＝重新啟用：生第一把', () => {
+    const bob = Identity.generate();
+    const ring = CinderEkKeyring.fromState(bob, JSON.stringify({ v: 1, keys: [], pins: {}, seen: {} }));
+    ring.rotate();
+    expect(ring.hasKeys).toBe(true);
+    expect(ring.buildAnnounce().pubkey).toBe(bob.pubkey);
+  });
+});
