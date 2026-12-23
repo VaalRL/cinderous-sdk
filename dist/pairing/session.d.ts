@@ -11,8 +11,8 @@ import { type PairingInvite, type PairingRole } from './uri.js';
  */
 export declare const PAIRING_KIND = 21006;
 /**
- * 舊的配對 kind（v0.92.0 以前）。過渡期（SDK ADR 0147）：兩種都聽；確認對方會新 kind 之前，每則訊息兩種各送一份，
- * 舊版只看得到 21003 那一份。之後的版本會先停送、再停聽。
+ * 舊的配對 kind（v0.92.0 以前）。過渡期（SDK ADR 0147）：兩種都聽；回覆照對方用的 kind 送；
+ * 還不知道對方用哪個（掃描方開口）就新、舊輪流——舊版顯示方在第一次重送時收到。之後的版本會先停送、再停聽。
  *
  * @deprecated 只為了和舊版相容；新程式不要用。
  */

@@ -116,7 +116,7 @@ describe('正常配對', () => {
     const dropped = new Set<string>();
     relay.intercept = (event) => {
       if (event.kind !== PAIRING_KIND && event.kind !== LEGACY_PAIRING_KIND) return [event];
-      const t = `${event.kind}:${typeOf(event, member) ?? typeOf(event, joiner) ?? '?'}`;
+      const t = typeOf(event, member) ?? typeOf(event, joiner) ?? '?';
       if (dropped.has(t)) return [event];
       dropped.add(t);
       return [];
@@ -131,8 +131,7 @@ describe('正常配對', () => {
     const [a, b] = await Promise.all([offer.result, scan.result]);
     expect(a.acknowledged).toBe(true);
     expect(b.membership.isMember(joiner.pubkey)).toBe(true);
-    // 新 kind 的每一種訊息都至少丟過一次（舊 kind 只在確認對方是新版之前才送）
-    expect([...dropped].filter((t) => t.startsWith(`${PAIRING_KIND}:`)).map((t) => t.split(':')[1]).sort()).toEqual(['accept', 'confirm', 'done', 'hello', 'ok', 'welcome']);
+    expect([...dropped].sort()).toEqual(['accept', 'confirm', 'done', 'hello', 'ok', 'welcome']);
   });
 });
 
@@ -391,7 +390,7 @@ describe('配對 kind 換號的過渡期（SDK ADR 0147）', () => {
     expect(LEGACY_PAIRING_KIND).toBe(21003);
   });
 
-  it('兩邊都是新版：一開始新舊 kind 各送一份；確認對方是新版之後只送新 kind', async () => {
+  it('兩邊都是新版：從頭到尾只送新 kind，每則一份', async () => {
     const { relay, clock, member, joiner, membership } = setup();
     const offer = createPairingOffer({ role: 'invite', signer: member, pool: relay.pool('M'), membership, relays: RELAYS, clock });
     const scan = acceptPairingUri(offer.uri!, { signer: joiner, pool: relay.pool('J'), clock });
@@ -400,24 +399,19 @@ describe('配對 kind 換號的過渡期（SDK ADR 0147）', () => {
     offer.confirm();
     await settle();
     await Promise.all([offer.result, scan.result]);
-    const kinds = (from: string) => relay.log.filter((l) => l.from === from).map((l) => `${l.event.kind}:${typeOf(l.event, from === 'M' ? joiner : member)}`);
-    // 掃描方的第一則 hello 兩種 kind 都送（不知道顯示方是不是舊版）
-    expect(kinds('J').slice(0, 2).sort()).toEqual([`${LEGACY_PAIRING_KIND}:hello`, `${PAIRING_KIND}:hello`]);
-    // 顯示方收到新 kind 的 hello，知道對方是新版：從頭到尾只送新 kind
-    expect(kinds('M').every((k) => k.startsWith(`${PAIRING_KIND}:`))).toBe(true);
-    // 掃描方收到新 kind 的 accept 之後，也只送新 kind
-    const afterAccept = kinds('J').slice(2);
-    expect(afterAccept.length).toBeGreaterThan(0);
-    expect(afterAccept.every((k) => k.startsWith(`${PAIRING_KIND}:`))).toBe(true);
+    expect(relay.log.every((l) => l.event.kind === PAIRING_KIND)).toBe(true);
+    // 每一種訊息各一則（沒有為了相容多送）
+    const types = relay.log.map((l) => typeOf(l.event, l.from === 'M' ? joiner : member));
+    expect(new Set(types).size).toBe(types.length);
   });
 
-  it('對方是只會 21003 的舊版顯示方：靠舊 kind 那一份完成配對', async () => {
+  it('對方是只會 21003 的舊版顯示方：第一次重送改用舊 kind，之後照舊 kind 完成配對', async () => {
     const { relay, clock, member, joiner, membership } = setup();
-    // 顯示方（成員）是舊版：只看得到 21003、也只送 21003（以攔截模擬：它發出的新 kind 不送達）
+    // 舊版顯示方看不到新 kind（以攔截模擬）
     relay.intercept = (event) => (event.kind === PAIRING_KIND ? [] : [event]);
     const offer = createPairingOffer({ role: 'invite', signer: member, pool: relay.pool('M'), membership, relays: RELAYS, clock });
     const scan = acceptPairingUri(offer.uri!, { signer: joiner, pool: relay.pool('J'), clock });
-    await settle();
+    for (let i = 0; i < 10 && !offer.sas; i += 1) await clock.advance(3_000);
     expect(scan.sas).toBe(offer.sas);
     scan.confirm();
     offer.confirm();
@@ -425,5 +419,21 @@ describe('配對 kind 換號的過渡期（SDK ADR 0147）', () => {
     const [a, b] = await Promise.all([offer.result, scan.result]);
     expect(a.acknowledged).toBe(true);
     expect(b.membership.isMember(joiner.pubkey)).toBe(true);
+    expect(relay.log.filter((l) => l.from === 'M').every((l) => l.event.kind === LEGACY_PAIRING_KIND)).toBe(true);
+  });
+
+  it('對方是只會 21003 的舊版掃描方：新版顯示方照舊 kind 回，完成配對', async () => {
+    const { relay, clock, member, joiner, membership } = setup();
+    // 掃描方只送舊 kind（新 kind 那幾則不送達）
+    relay.intercept = (event, from) => (from === 'J' && event.kind === PAIRING_KIND ? [] : [event]);
+    const offer = createPairingOffer({ role: 'invite', signer: member, pool: relay.pool('M'), membership, relays: RELAYS, clock });
+    const scan = acceptPairingUri(offer.uri!, { signer: joiner, pool: relay.pool('J'), clock });
+    for (let i = 0; i < 10 && !offer.sas; i += 1) await clock.advance(3_000);
+    expect(scan.sas).toBe(offer.sas);
+    scan.confirm();
+    offer.confirm();
+    for (let i = 0; i < 20 && offer.state !== 'complete'; i += 1) await clock.advance(3_000);
+    await Promise.all([offer.result, scan.result]);
+    expect(relay.log.filter((l) => l.from === 'M').every((l) => l.event.kind === LEGACY_PAIRING_KIND)).toBe(true);
   });
 });

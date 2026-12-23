@@ -4,6 +4,10 @@ Releases are git tags; install one with `npm install github:VaalRL/cinderous-sdk
 
 每個版本是一個 git tag，安裝方式是 `npm install github:VaalRL/cinderous-sdk#vX.Y.Z`。每一版列出那一版的改動（取自 commit 紀錄）；每項改動的理由寫在它引用的 ADR 裡（[docs/adr/](docs/adr/README.md)）。
 
+## v0.93.1 — 2026-12-23
+
+- fix(pairing): 配對換號的過渡期改成每則只送一份（ADR 0147）：回覆照對方用的 kind；還不知道對方用哪個時新、舊 kind 輪流（新的先，舊版顯示方在第一次重送時收到）。v0.93.0 的「兩種各送一份」在限速很緊的中繼上會把握手訊息擠掉
+
 ## v0.93.0 — 2026-12-23
 
 - fix(protocol): 拒收分類與 Cinderous App 統一（ADR 0147）——**行為改變**：`pow` 改成 `retryable: false`（同一則事件原樣再送一定被拒，`tryOtherRelays` 仍是 true）；`rate-limited` 改成 `tryOtherRelays: false`（限速是對寄件人的，不把量平移到別座；`durability.standby` 照舊）
